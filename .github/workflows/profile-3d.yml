@@ -1,9 +1,9 @@
 name: Update profile
 
 on:
-  schedule: # every day at 01:23 UTC
-    - cron: "23 1 * * *"
-  workflow_dispatch: # a manual run also retakes the project screenshots
+  schedule: # every three hours
+    - cron: "23 */3 * * *"
+  workflow_dispatch: # a manual run also retakes all project screenshots
   push:
     branches: [main]
     paths: [".github/workflows/profile-3d.yml", "scripts/**"]
@@ -11,29 +11,27 @@ on:
 permissions:
   contents: write
 
+concurrency:
+  group: update-profile
+
 jobs:
   build:
     runs-on: ubuntu-latest
+    env:
+      GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+      USERNAME: ${{ github.repository_owner }}
     steps:
       - uses: actions/checkout@v5
       - name: Draw the night city
         run: node scripts/city.mjs
-        env:
-          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-          USERNAME: ${{ github.repository_owner }}
-      - name: Take project screenshots
-        run: |
-          for site in Better-then-ninite DistroHub zemer all-AI-There-is; do
-            file="assets/$site.png"
-            if [ -f "$file" ] && [ "$GITHUB_EVENT_NAME" != workflow_dispatch ]; then continue; fi
-            timeout 90 google-chrome --headless=new --no-sandbox --hide-scrollbars --window-size=1280,800 --virtual-time-budget=10000 --screenshot="$PWD/$file" "https://${{ github.repository_owner }}.github.io/$site/"
-          done
+      - name: Update the project list
+        run: node scripts/projects.mjs
       - name: Save
         run: |
-          git rm -rq --ignore-unmatch profile-3d-contrib
           git config user.name github-actions
           git config user.email github-actions@github.com
-          git add assets
-          if git commit -m "Update profile images"; then
+          git add assets README.md
+          if git commit -m "Update profile"; then
+            git pull --rebase
             git push
           fi
